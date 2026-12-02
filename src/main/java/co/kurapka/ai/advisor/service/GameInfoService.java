@@ -1,9 +1,10 @@
 package co.kurapka.ai.advisor.service;
 
 import co.kurapka.ai.advisor.dto.GameInfo;
+import co.kurapka.ai.advisor.protondb.client.ProtonDbClient;
+import co.kurapka.ai.advisor.protondb.dto.ProtonDbSummary;
 import co.kurapka.ai.advisor.steam.client.SteamClient;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResponse;
-import co.kurapka.ai.advisor.steam.dto.SteamSearchItem;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -16,11 +17,13 @@ import java.util.regex.Pattern;
 @Service
 public class GameInfoService {
     private final SteamClient steamClient;
+    private final ProtonDbClient protonDbClient;
 
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
 
-    public GameInfoService(SteamClient steamClient) {
+    public GameInfoService(SteamClient steamClient, ProtonDbClient protonDbClient) {
         this.steamClient = steamClient;
+        this.protonDbClient = protonDbClient;
     }
 
     public Optional<GameInfo> getGameInfo(String name) {
@@ -37,12 +40,18 @@ public class GameInfoService {
         if (!deckCompatability.isPresent() || deckCompatability.get().results() == null) {
             return Optional.empty();
         }
+
+        Optional<ProtonDbSummary> protonDbSummary = protonDbClient.getProtonDbSummary(gameId.get());
+        if (!protonDbSummary.isPresent()) {
+            protonDbSummary = Optional.of(new ProtonDbSummary(null, null, null, null, 0.0, 0));
+        }
+
         return Optional.of(new GameInfo(
                 gameId.get(),
                 deckCompatability.get().results().deckCategory(),
-                null,
-                null,
-                null,
+                protonDbSummary.get().tier(),
+                protonDbSummary.get().trendingTier(),
+                protonDbSummary.get().confidence(),
                 null,
                 null
         ));
