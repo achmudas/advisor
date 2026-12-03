@@ -12,6 +12,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -23,10 +24,12 @@ import java.util.Optional;
 @Component
 public class ItadClient {
 
+    private static final int STEAM_SHOP_ID = 61;
+    private static final TypeReference<List<ItadGamePrices>> GAME_PRICES_LIST = new TypeReference<>() {};
+
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper objectMapper;
     private final String itadUrl;
-    private final int STEAM_SHOP_ID = 61;
     private final String itadApiKey;
 
     public ItadClient(ObjectMapper objectMapper,
@@ -39,38 +42,21 @@ public class ItadClient {
 
     @Cacheable("itadCache")
     public Optional<ItadLookupResponse> lookupItadId(long gameId) {
-        var uri = UriComponentsBuilder
-                .fromUriString(itadUrl)
-                .path("/lookup/id/shop/{shopId}/v1")
-                .uriVariables(Map.of("shopId", STEAM_SHOP_ID))
-                .build()
-                .toUri();
+        var response = post(UriComponentsBuilder
+                        .fromUriString(itadUrl)
+                        .path("/lookup/id/shop/{shopId}/v1")
+                        .uriVariables(Map.of("shopId", STEAM_SHOP_ID))
+                        .build()
+                        .toUri(),
+                List.of("app/" + gameId));
 
-        try {
-            HttpRequest httpRequest = HttpRequest.newBuilder()
-                    .uri(uri)
-                    .timeout(Duration.ofSeconds(120))
-                    .header("Content-Type", "application/json")
-                    .header("ITAD-API-Key", itadApiKey)
-                    .POST(HttpRequest.BodyPublishers.ofString("[\"app/" + gameId + "\"]"))
-                    .build();
-
-            var response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
-                return Optional.empty();
-            }
-            if (response.statusCode() != 200) {
-                throw new ItadException("Itad returned " + response.statusCode() + ": " + response.body());
-            }
-            return Optional.of(objectMapper.readValue(response.body(), ItadLookupResponse.class));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new ItadException("Interrupted while calling Itad API", e);
-        } catch (IOException e) {
-            throw new ItadException("Error calling Itad API", e);
-        } catch (JacksonException e) {
-            throw new ItadException("Unexpected response from Itad API", e);
+        if (response.statusCode() == 404) {
+            return Optional.empty();
         }
+        if (response.statusCode() != 200) {
+            throw new ItadException("Itad returned " + response.statusCode() + ": " + response.body());
+        }
+        return Optional.of(parse(response.body(), ItadLookupResponse.class));
     }
 
     @Cacheable("itadCache")
@@ -79,42 +65,58 @@ public class ItadClient {
             return List.of();
         }
 
-        var uri = UriComponentsBuilder
-                .fromUriString(itadUrl)
-                .path("games/prices/v3")
-                .queryParam("country", "LT") //#TODO take it from client
-                .build()
-                .toUri();
+        var response = post(UriComponentsBuilder
+                        .fromUriString(itadUrl)
+                        .path("/games/prices/v3")
+                        .queryParam("country", "LT") //#TODO take it from client
+                        .build()
+                        .toUri(),
+                List.of(itadId));
 
-//        var body = itadIds.values().stream()
-//                .map(id -> "\"" + id + "\"")
-//                .reduce((a, b) -> a + "," + b)
-//                .orElse("");
+        if (response.statusCode() == 404) {
+            return List.of();
+        }
+        if (response.statusCode() != 200) {
+            throw new ItadException("Itad returned " + response.statusCode() + ": " + response.body());
+        }
+        return parse(response.body(), GAME_PRICES_LIST);
+    }
 
+    private <T> T parse(String body, Class<T> type) {
+        try {
+            return objectMapper.readValue(body, type);
+        } catch (JacksonException e) {
+            throw new ItadException("Unexpected response from Itad API", e);
+        }
+    }
+
+    private <T> T parse(String body, TypeReference<T> type) {
+        try {
+            return objectMapper.readValue(body, type);
+        } catch (JacksonException e) {
+            throw new ItadException("Unexpected response from Itad API", e);
+        }
+    }
+
+    /**
+     * POSTs {@code body} as JSON. ITAD's endpoints take a JSON array of ids, which Jackson serializes and escapes.
+     */
+    private HttpResponse<String> post(URI uri, Object body) {
         try {
             HttpRequest httpRequest = HttpRequest.newBuilder()
                     .uri(uri)
                     .timeout(Duration.ofSeconds(120))
                     .header("Content-Type", "application/json")
                     .header("ITAD-API-Key", itadApiKey)
-                    .POST(HttpRequest.BodyPublishers.ofString("[\"" + itadId + "\"]"))
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
                     .build();
 
-            var response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 404) {
-                return List.of();
-            }
-            if (response.statusCode() != 200) {
-                throw new ItadException("Itad returned " + response.statusCode() + ": " + response.body());
-            }
-            return objectMapper.readValue(response.body(), new TypeReference<List<ItadGamePrices>>() {});
+            return httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ItadException("Interrupted while calling Itad API", e);
         } catch (IOException e) {
             throw new ItadException("Error calling Itad API", e);
-        } catch (JacksonException e) {
-            throw new ItadException("Unexpected response from Itad API", e);
         }
     }
 }
