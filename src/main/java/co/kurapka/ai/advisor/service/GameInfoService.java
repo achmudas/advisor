@@ -5,15 +5,18 @@ import co.kurapka.ai.advisor.dto.GameInfo;
 import co.kurapka.ai.advisor.itad.client.ItadClient;
 import co.kurapka.ai.advisor.itad.dto.ItadDeal;
 import co.kurapka.ai.advisor.itad.dto.ItadGamePrices;
-import co.kurapka.ai.advisor.itad.dto.ItadLookupResponse;
 import co.kurapka.ai.advisor.itad.dto.ItadPrice;
 import co.kurapka.ai.advisor.itad.dto.ItadShop;
+import co.kurapka.ai.advisor.itad.exception.ItadException;
 import co.kurapka.ai.advisor.protondb.client.ProtonDbClient;
 import co.kurapka.ai.advisor.protondb.dto.ProtonDbSummary;
+import co.kurapka.ai.advisor.protondb.exception.ProtonDbException;
 import co.kurapka.ai.advisor.steam.client.SteamClient;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResponse;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
@@ -28,6 +31,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class GameInfoService {
+    private static final Logger log = LoggerFactory.getLogger(GameInfoService.class);
+
     private final SteamClient steamClient;
     private final ProtonDbClient protonDbClient;
     private final ItadClient itadClient;
@@ -62,17 +67,12 @@ public class GameInfoService {
             return Optional.empty();
         }
 
-        Optional<ProtonDbSummary> protonDbSummary = protonDbClient.getProtonDbSummary(gameId.get());
+        Optional<ProtonDbSummary> protonDbSummary = fetchProtonDbSummary(gameId.get());
         if (!protonDbSummary.isPresent()) {
             protonDbSummary = Optional.of(new ProtonDbSummary(null, null, null, null, 0.0, 0));
         }
 
-        Optional<ItadLookupResponse> itadLookupResponse = itadClient.lookupItadId(gameId.get());
-        if (!itadLookupResponse.isPresent()) {
-            return Optional.empty(); // There is no point to do something if there are no prices.
-        }
-
-        List<ItadGamePrices> gamePrices = itadClient.lookupPrice(itadLookupResponse.get().ids().values().stream().findFirst().orElse(null));
+        List<ItadGamePrices> gamePrices = fetchItadPrices(gameId.get());
         if (gamePrices.isEmpty()) {
             return Optional.empty(); // There is no point to do something if there are no prices.
         }
@@ -91,9 +91,42 @@ public class GameInfoService {
     }
 
     /**
+     * ProtonDB is optional: if it fails, the game info is still returned, without ProtonDB data.
+     */
+    private Optional<ProtonDbSummary> fetchProtonDbSummary(long gameId) {
+        try {
+            return protonDbClient.getProtonDbSummary(gameId);
+        } catch (ProtonDbException e) {
+            log.warn("ProtonDB unavailable for app {}, continuing without it: {}", gameId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * ITAD prices are required: if ITAD fails or doesn't know the game, an empty list is returned and the caller
+     * treats the game as not found.
+     */
+    private List<ItadGamePrices> fetchItadPrices(long gameId) {
+        try {
+            Optional<String> itadId = itadClient.lookupItadId(gameId)
+                    .flatMap(lookup -> lookup.itadIdForSteamApp(gameId));
+            if (itadId.isEmpty()) {
+                return List.of(); // ITAD doesn't know this game
+            }
+            return itadClient.lookupPrice(itadId.get());
+        } catch (ItadException e) {
+            log.warn("ITAD unavailable for app {}: {}", gameId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
      * ITAD can list several deals for the same shop (e.g. different editions), so keep the cheapest one per shop.
      */
     private Map<ItadShop, ItadPrice> cheapestPricePerShop(List<ItadDeal> deals) {
+        if (deals == null) {
+            return Map.of();
+        }
         return deals.stream()
                 .filter(deal -> deal.shop() != null && deal.price() != null)
                 .collect(Collectors.toMap(ItadDeal::shop, ItadDeal::price, BinaryOperator.minBy(CHEAPEST_FIRST)));

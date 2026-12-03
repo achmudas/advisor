@@ -7,16 +7,19 @@ import co.kurapka.ai.advisor.itad.dto.ItadHistoryLow;
 import co.kurapka.ai.advisor.itad.dto.ItadLookupResponse;
 import co.kurapka.ai.advisor.itad.dto.ItadPrice;
 import co.kurapka.ai.advisor.itad.dto.ItadShop;
+import co.kurapka.ai.advisor.itad.exception.ItadException;
 import co.kurapka.ai.advisor.protondb.client.ProtonDbClient;
 import co.kurapka.ai.advisor.protondb.dto.ProtonDbConfidence;
 import co.kurapka.ai.advisor.protondb.dto.ProtonDbSummary;
 import co.kurapka.ai.advisor.protondb.dto.ProtonDbTier;
+import co.kurapka.ai.advisor.protondb.exception.ProtonDbException;
 import co.kurapka.ai.advisor.steam.client.SteamClient;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityCategory;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResponse;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResults;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchItem;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchResponse;
+import co.kurapka.ai.advisor.steam.exception.SteamException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +32,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -214,9 +218,23 @@ class GameInfoServiceTest {
         givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
         givenProtonDb(570);
         when(itadClient.lookupItadId(570)).thenReturn(Optional.of(new ItadLookupResponse(Map.of())));
-        when(itadClient.lookupPrice(null)).thenReturn(List.of());
 
         assertThat(service.getGameInfo("Dota 2")).isEmpty();
+        verify(itadClient, never()).lookupPrice(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void returnsEmptyWhenItadMapsTheAppToNull() {
+        // ITAD answers {"app/570": null} for games it doesn't know
+        var ids = new java.util.HashMap<String, String>();
+        ids.put("app/570", null);
+        givenSearch("Dota 2", app("Dota 2", 570));
+        givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
+        givenProtonDb(570);
+        when(itadClient.lookupItadId(570)).thenReturn(Optional.of(new ItadLookupResponse(ids)));
+
+        assertThat(service.getGameInfo("Dota 2")).isEmpty();
+        verify(itadClient, never()).lookupPrice(org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -228,6 +246,79 @@ class GameInfoServiceTest {
         when(itadClient.lookupPrice(DOTA_ITAD_ID)).thenReturn(List.of());
 
         assertThat(service.getGameInfo("Dota 2")).isEmpty();
+    }
+
+    // --- one source failing ---------------------------------------------------------------------------------------
+
+    @Test
+    void returnsPartialInfoWhenProtonDbFails() {
+        givenSearch("Dota 2", app("Dota 2", 570));
+        givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
+        when(protonDbClient.getProtonDbSummary(570)).thenThrow(new ProtonDbException("ProtonDB returned 503: down"));
+        givenItadId(570, DOTA_ITAD_ID);
+        givenPrices(DOTA_ITAD_ID);
+
+        var info = service.getGameInfo("Dota 2").orElseThrow();
+
+        assertThat(info.deckCompatibilityCategory()).isEqualTo(DeckCompatibilityCategory.PLAYABLE);
+        assertThat(info.historicalLowPrice()).isNotNull();
+        assertThat(info.currentPricePerShop().currentPricePerShop()).isNotEmpty();
+        assertThat(info.protonDbTier()).isNull();
+        assertThat(info.trendingTier()).isNull();
+        assertThat(info.protonDbConfidence()).isNull();
+    }
+
+    @Test
+    void returnsEmptyWhenItadLookupFails() {
+        givenSearch("Dota 2", app("Dota 2", 570));
+        givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
+        givenProtonDb(570);
+        when(itadClient.lookupItadId(570)).thenThrow(new ItadException("Error calling Itad API"));
+
+        assertThat(service.getGameInfo("Dota 2")).isEmpty();
+        verify(itadClient, never()).lookupPrice(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void returnsEmptyWhenItadPricesFail() {
+        givenSearch("Dota 2", app("Dota 2", 570));
+        givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
+        givenProtonDb(570);
+        givenItadId(570, DOTA_ITAD_ID);
+        when(itadClient.lookupPrice(DOTA_ITAD_ID)).thenThrow(new ItadException("Itad returned 500: boom"));
+
+        assertThat(service.getGameInfo("Dota 2")).isEmpty();
+    }
+
+    @Test
+    void propagatesSteamSearchFailureForTheControllerToHandle() {
+        when(steamClient.getGameId("Dota 2")).thenThrow(new SteamException("Steam returned 503: down"));
+
+        assertThatThrownBy(() -> service.getGameInfo("Dota 2")).isInstanceOf(SteamException.class);
+        verifyNoInteractions(protonDbClient, itadClient);
+    }
+
+    @Test
+    void propagatesDeckReportFailureForTheControllerToHandle() {
+        givenSearch("Dota 2", app("Dota 2", 570));
+        when(steamClient.getDeckCompatability(570)).thenThrow(new SteamException("Steam returned 500: boom"));
+
+        assertThatThrownBy(() -> service.getGameInfo("Dota 2")).isInstanceOf(SteamException.class);
+        verifyNoInteractions(protonDbClient, itadClient);
+    }
+
+    @Test
+    void returnsEmptyPriceMapWhenItadHasNoDeals() {
+        givenSearch("Dota 2", app("Dota 2", 570));
+        givenDeck(570, DeckCompatibilityCategory.PLAYABLE);
+        givenProtonDb(570);
+        givenItadId(570, DOTA_ITAD_ID);
+        when(itadClient.lookupPrice(DOTA_ITAD_ID)).thenReturn(List.of(
+                new ItadGamePrices(DOTA_ITAD_ID, new ItadHistoryLow(eur("1.00"), null, null), null)));
+
+        var info = service.getGameInfo("Dota 2").orElseThrow();
+
+        assertThat(info.currentPricePerShop().currentPricePerShop()).isEmpty();
     }
 
     // --- helpers -------------------------------------------------------------------------------------------------

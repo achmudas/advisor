@@ -6,6 +6,7 @@ import co.kurapka.ai.advisor.steam.exception.SteamException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -44,7 +45,7 @@ public class SteamClient {
         if (response.statusCode() != 200) {
             throw new SteamException("Steam returned " + response.statusCode() + ": " + response.body());
         }
-        return Optional.of(objectMapper.readValue(response.body(), SteamSearchResponse.class));
+        return Optional.of(parse(response.body(), SteamSearchResponse.class));
     }
 
     public Optional<DeckCompatibilityResponse> getDeckCompatability(long gameId) {
@@ -62,7 +63,15 @@ public class SteamClient {
         if (response.statusCode() != 200) {
             throw new SteamException("Steam returned " + response.statusCode() + ": " + response.body());
         }
-        return Optional.of(objectMapper.readValue(response.body(), DeckCompatibilityResponse.class));
+        return Optional.of(parse(response.body(), DeckCompatibilityResponse.class));
+    }
+
+    private <T> T parse(String body, Class<T> type) {
+        try {
+            return objectMapper.readValue(body, type);
+        } catch (JacksonException e) {
+            throw new SteamException("Unexpected response from Steam API", e);
+        }
     }
 
     public HttpResponse<String> request(URI uri) {

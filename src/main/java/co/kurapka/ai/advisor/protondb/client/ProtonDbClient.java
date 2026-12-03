@@ -6,6 +6,7 @@ import co.kurapka.ai.advisor.steam.exception.SteamException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -56,6 +57,8 @@ public class ProtonDbClient {
             throw new ProtonDbException("Interrupted while calling ProtonDB API", e);
         } catch (IOException e) {
             throw new ProtonDbException("Error calling ProtonDB API", e);
+        } catch (JacksonException e) {
+            throw new ProtonDbException("Unexpected response from ProtonDB API", e);
         }
 
 

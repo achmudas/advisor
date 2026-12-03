@@ -110,7 +110,8 @@ class ProtonDbClientTest {
     void failsOnMalformedBody() {
         protonDb.respond(DOTA_PATH, 200, "not json");
 
-        // Currently a raw Jackson exception, not ProtonDbException. Tighten this once parse errors are wrapped.
-        assertThatThrownBy(() -> client.getProtonDbSummary(570)).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> client.getProtonDbSummary(570))
+                .isInstanceOf(ProtonDbException.class)
+                .hasMessageContaining("Unexpected response");
     }
 }

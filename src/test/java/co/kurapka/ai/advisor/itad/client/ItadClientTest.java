@@ -94,6 +94,15 @@ class ItadClientTest {
         }
 
         @Test
+        void throwsItadExceptionOnMalformedBody() {
+            itad.respond(LOOKUP_PATH, 200, "<html>maintenance</html>");
+
+            assertThatThrownBy(() -> client.lookupItadId(570))
+                    .isInstanceOf(ItadException.class)
+                    .hasMessageContaining("Unexpected response");
+        }
+
+        @Test
         void throwsItadExceptionWhenUnreachable() {
             var offline = new ItadClient(Fixtures.objectMapper(), API_KEY, StubHttpServer.unreachableBaseUrl());
 
@@ -194,6 +203,15 @@ class ItadClientTest {
             assertThatThrownBy(() -> client.lookupPrice(FC27_ITAD_ID))
                     .isInstanceOf(ItadException.class)
                     .hasMessageContaining("500");
+        }
+
+        @Test
+        void throwsItadExceptionOnMalformedBody() {
+            itad.respond(PRICES_PATH, 200, "{\"not\":\"a list\"}");
+
+            assertThatThrownBy(() -> client.lookupPrice(FC27_ITAD_ID))
+                    .isInstanceOf(ItadException.class)
+                    .hasMessageContaining("Unexpected response");
         }
 
         @Test

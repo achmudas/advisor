@@ -98,6 +98,88 @@ class GameInformationEndToEndTest {
         assertThat(body.get("protonDbTier").isNull()).isTrue();
     }
 
+    // --- one source failing: the designed behaviour, never a stack trace ------------------------------------------
+
+    @Test
+    void returnsPartialInfoWhenProtonDbIsDown() throws Exception {
+        apis.respond("/api/v1/reports/summaries/570.json", 503, "<html>Service Unavailable</html>");
+
+        var response = get("/games/Dota%202");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = objectMapper.readTree(response.body());
+        assertThat(body.get("deckCompatibilityCategory").asInt()).isEqualTo(2);
+        assertThat(body.at("/historicalLowPrice/all/amount").decimalValue()).isEqualByComparingTo("6.99");
+        assertThat(body.get("protonDbTier").isNull()).isTrue();
+    }
+
+    @Test
+    void returnsPartialInfoWhenProtonDbSendsGarbage() throws Exception {
+        apis.respond("/api/v1/reports/summaries/570.json", 200, "<html>cloudflare challenge</html>");
+
+        var response = get("/games/Dota%202");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(objectMapper.readTree(response.body()).get("protonDbTier").isNull()).isTrue();
+    }
+
+    @Test
+    void returns404WhenItadLookupIsDown() throws Exception {
+        apis.respond("/lookup/id/shop/61/v1", 500, "boom");
+
+        assertNotFoundWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    @Test
+    void returns404WhenItadPricesAreDown() throws Exception {
+        apis.respond("/games/prices/v3", 503, "<html>Service Unavailable</html>");
+
+        assertNotFoundWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    @Test
+    void returns404WhenItadDoesNotKnowTheGame() throws Exception {
+        apis.respond("/lookup/id/shop/61/v1", 200, "{\"app/570\":null}");
+
+        assertNotFoundWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    @Test
+    void returns502WhenSteamSearchIsDown() throws Exception {
+        apis.respond("/api/storesearch", 503, "<html>Steam maintenance</html>");
+
+        assertBadGatewayWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    @Test
+    void returns502WhenSteamDeckReportIsDown() throws Exception {
+        apis.respond("/saleaction/ajaxgetdeckappcompatibilityreport", 500, "<html>Steam error</html>");
+
+        assertBadGatewayWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    @Test
+    void returns404WhenSteamHasNoDeckReport() throws Exception {
+        apis.respond("/saleaction/ajaxgetdeckappcompatibilityreport", 200, "{\"success\":2}");
+
+        assertNotFoundWithoutStackTrace(get("/games/Dota%202"));
+    }
+
+    private void assertNotFoundWithoutStackTrace(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).doesNotContain("Exception", "at co.kurapka");
+    }
+
+    private void assertBadGatewayWithoutStackTrace(HttpResponse<String> response) throws Exception {
+        assertThat(response.statusCode()).isEqualTo(502);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(
+                type -> assertThat(type).startsWith("application/problem+json"));
+        JsonNode body = objectMapper.readTree(response.body());
+        assertThat(body.get("status").asInt()).isEqualTo(502);
+        assertThat(body.get("detail").asString()).isEqualTo("Steam is unavailable, try again later");
+        assertThat(response.body()).doesNotContain("Exception", "at co.kurapka", "<html>");
+    }
+
     private HttpResponse<String> get(String path) throws IOException, InterruptedException {
         var port = environment.getRequiredProperty("local.server.port");
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();

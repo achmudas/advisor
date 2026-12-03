@@ -156,8 +156,9 @@ class SteamClientTest {
         void failsOnMalformedBody() {
             steam.respond(SEARCH_PATH, 200, "<html>maintenance</html>");
 
-            // Currently a raw Jackson exception, not SteamException. Tighten this once parse errors are wrapped.
-            assertThatThrownBy(() -> client.getGameId("Dota 2")).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> client.getGameId("Dota 2"))
+                    .isInstanceOf(SteamException.class)
+                    .hasMessageContaining("Unexpected response");
         }
     }
 
@@ -238,6 +239,16 @@ class SteamClientTest {
             assertThatThrownBy(() -> client.getDeckCompatability(570))
                     .isInstanceOf(SteamException.class)
                     .hasMessageContaining("429");
+        }
+
+        @Test
+        void throwsSteamExceptionOnMalformedBody() {
+            // e.g. an app with no report answering "results": [] instead of an object
+            steam.respond(DECK_PATH, 200, "{\"success\":1,\"results\":[]}");
+
+            assertThatThrownBy(() -> client.getDeckCompatability(570))
+                    .isInstanceOf(SteamException.class)
+                    .hasMessageContaining("Unexpected response");
         }
 
         @Test

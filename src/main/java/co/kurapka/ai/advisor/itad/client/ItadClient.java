@@ -6,6 +6,7 @@ import co.kurapka.ai.advisor.itad.exception.ItadException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -65,6 +66,8 @@ public class ItadClient {
             throw new ItadException("Interrupted while calling Itad API", e);
         } catch (IOException e) {
             throw new ItadException("Error calling Itad API", e);
+        } catch (JacksonException e) {
+            throw new ItadException("Unexpected response from Itad API", e);
         }
     }
 
@@ -107,6 +110,8 @@ public class ItadClient {
             throw new ItadException("Interrupted while calling Itad API", e);
         } catch (IOException e) {
             throw new ItadException("Error calling Itad API", e);
+        } catch (JacksonException e) {
+            throw new ItadException("Unexpected response from Itad API", e);
         }
     }
 }
