@@ -26,6 +26,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
 	implementation 'org.springframework.boot:spring-boot-starter-cache'
+	implementation 'com.github.ben-manes.caffeine:caffeine'
 	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
 	implementation 'org.apache.commons:commons-lang3'
 //	developmentOnly 'org.springframework.boot:spring-boot-docker-compose'

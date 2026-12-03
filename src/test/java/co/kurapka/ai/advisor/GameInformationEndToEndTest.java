@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.core.env.Environment;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -48,11 +49,15 @@ class GameInformationEndToEndTest {
     private Environment environment;
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private CacheManager cacheManager;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
     @BeforeEach
     void stubDota2() {
+        // Each test sets up its own API responses, so nothing cached by a previous test may leak in.
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
         apis.respond("/api/storesearch", 200, Fixtures.steamSearch("dota_2"))
                 .respond("/saleaction/ajaxgetdeckappcompatibilityreport", 200, Fixtures.steamDeck("dota_2"))
                 .respond("/api/v1/reports/summaries/570.json", 200, Fixtures.protonDb("dota_2"))
@@ -77,6 +82,18 @@ class GameInformationEndToEndTest {
         assertThat(apis.requests()).extracting(StubHttpServer.RecordedRequest::path).contains(
                 "/api/storesearch", "/saleaction/ajaxgetdeckappcompatibilityreport",
                 "/api/v1/reports/summaries/570.json", "/lookup/id/shop/61/v1", "/games/prices/v3");
+    }
+
+    @Test
+    void servesRepeatedRequestsFromCache() throws Exception {
+        assertThat(get("/games/Dota%202").statusCode()).isEqualTo(200);
+        var callsAfterFirstRequest = apis.requests().size();
+
+        assertThat(get("/games/Dota%202").statusCode()).isEqualTo(200);
+
+        assertThat(apis.requests()).hasSize(callsAfterFirstRequest);
+        assertThat(cacheManager.getCacheNames()).containsExactlyInAnyOrder("steamCache", "protonDBCache", "itadCache");
+        assertThat(cacheManager.getClass().getSimpleName()).isEqualTo("CaffeineCacheManager");
     }
 
     @Test
