@@ -6,6 +6,7 @@ import co.kurapka.ai.advisor.protondb.dto.ProtonDbTier;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityCategory;
 
 public record GameInfo(long gameId,
+                       String gameName,
                        DeckCompatibilityCategory deckCompatibilityCategory,
                        ProtonDbTier protonDbTier,
                        ProtonDbTier trendingTier,
