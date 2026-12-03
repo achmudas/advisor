@@ -4,6 +4,7 @@ import co.kurapka.ai.advisor.protondb.dto.ProtonDbSummary;
 import co.kurapka.ai.advisor.protondb.exception.ProtonDbException;
 import co.kurapka.ai.advisor.steam.exception.SteamException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
@@ -29,6 +30,7 @@ public class ProtonDbClient {
         this.protonDbUrl = protonDbUrl;
     }
 
+    @Cacheable("protonDBCache")
     public Optional<ProtonDbSummary> getProtonDbSummary(long gameId) {
         var uri = UriComponentsBuilder
                 .fromUriString(protonDbUrl)

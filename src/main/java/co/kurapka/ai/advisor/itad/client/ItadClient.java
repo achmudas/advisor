@@ -4,6 +4,7 @@ import co.kurapka.ai.advisor.itad.dto.ItadGamePrices;
 import co.kurapka.ai.advisor.itad.dto.ItadLookupResponse;
 import co.kurapka.ai.advisor.itad.exception.ItadException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
@@ -36,6 +37,7 @@ public class ItadClient {
         this.itadUrl = itadUrl;
     }
 
+    @Cacheable("itadCache")
     public Optional<ItadLookupResponse> lookupItadId(long gameId) {
         var uri = UriComponentsBuilder
                 .fromUriString(itadUrl)
@@ -71,6 +73,7 @@ public class ItadClient {
         }
     }
 
+    @Cacheable("itadCache")
     public List<ItadGamePrices> lookupPrice(String itadId) {
         if (itadId == null || itadId.isEmpty()) {
             return List.of();

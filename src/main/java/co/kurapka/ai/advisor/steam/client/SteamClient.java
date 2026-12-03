@@ -4,6 +4,7 @@ import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResponse;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchResponse;
 import co.kurapka.ai.advisor.steam.exception.SteamException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.JacksonException;
@@ -30,6 +31,7 @@ public class SteamClient {
         this.steamUrl = steamUrl;
     }
 
+    @Cacheable("steamCache")
     public Optional<SteamSearchResponse> getGameId(String gameName) {
         var response = request(UriComponentsBuilder
                 .fromUriString(steamUrl)
@@ -48,6 +50,7 @@ public class SteamClient {
         return Optional.of(parse(response.body(), SteamSearchResponse.class));
     }
 
+    @Cacheable("steamCache")
     public Optional<DeckCompatibilityResponse> getDeckCompatability(long gameId) {
         var response = request(UriComponentsBuilder
                 .fromUriString(steamUrl)
