@@ -3,6 +3,7 @@ package co.kurapka.ai.advisor.steam.client;
 import co.kurapka.ai.advisor.steam.dto.DeckCompatibilityResponse;
 import co.kurapka.ai.advisor.steam.dto.SteamSearchResponse;
 import co.kurapka.ai.advisor.steam.exception.SteamException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.ObjectMapper;
@@ -20,10 +21,12 @@ public class SteamClient {
 
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper objectMapper;
-    private final String steamUrl = "https://store.steampowered.com";
+    private final String steamUrl;
 
-    public SteamClient(ObjectMapper objectMapper) {
+    public SteamClient(ObjectMapper objectMapper,
+                       @Value("${steam.base-url:https://store.steampowered.com}") String steamUrl) {
         this.objectMapper = objectMapper;
+        this.steamUrl = steamUrl;
     }
 
     public Optional<SteamSearchResponse> getGameId(String gameName) {

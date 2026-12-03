@@ -3,6 +3,7 @@ package co.kurapka.ai.advisor.protondb.client;
 import co.kurapka.ai.advisor.protondb.dto.ProtonDbSummary;
 import co.kurapka.ai.advisor.protondb.exception.ProtonDbException;
 import co.kurapka.ai.advisor.steam.exception.SteamException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.ObjectMapper;
@@ -19,10 +20,12 @@ public class ProtonDbClient {
 
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ObjectMapper objectMapper;
-    private final String protonDbUrl = "https://www.protondb.com";
+    private final String protonDbUrl;
 
-    public ProtonDbClient(ObjectMapper objectMapper) {
+    public ProtonDbClient(ObjectMapper objectMapper,
+                          @Value("${protondb.base-url:https://www.protondb.com}") String protonDbUrl) {
         this.objectMapper = objectMapper;
+        this.protonDbUrl = protonDbUrl;
     }
 
     public Optional<ProtonDbSummary> getProtonDbSummary(long gameId) {
