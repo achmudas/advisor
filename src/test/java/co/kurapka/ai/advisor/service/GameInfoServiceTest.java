@@ -81,7 +81,7 @@ class GameInfoServiceTest {
         assertThat(info.protonDbConfidence()).isEqualTo(ProtonDbConfidence.STRONG);
         assertThat(info.historicalLowPrice()).isEqualTo(historyLow);
         assertThat(info.pricesPerShop().priceAndDealPerShop())
-                .containsOnly(Map.entry(STEAM, eur("0")), Map.entry(GOG, eur("4.99")));
+                .containsOnly(Map.entry(STEAM, deal(STEAM, "0")), Map.entry(GOG, deal(GOG, "4.99")));
     }
 
     @Test
@@ -98,7 +98,8 @@ class GameInfoServiceTest {
         var info = service.getGameInfo("Dota 2").orElseThrow();
 
         assertThat(info.pricesPerShop().priceAndDealPerShop())
-                .containsOnly(Map.entry(winGameStore, eur("32.80")), Map.entry(STEAM, eur("40.00")));
+                .containsOnly(Map.entry(winGameStore, deal(winGameStore, "32.80")),
+                        Map.entry(STEAM, deal(STEAM, "40.00")));
     }
 
     @Test
