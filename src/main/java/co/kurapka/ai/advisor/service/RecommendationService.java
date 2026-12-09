@@ -11,10 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Stream;
 
 import static co.kurapka.ai.advisor.service.GameInfoService.CHEAPEST_FIRST;
@@ -33,6 +30,8 @@ import static co.kurapka.ai.advisor.service.GameInfoService.CHEAPEST_FIRST;
 public class RecommendationService {
 
     private static final Logger logger = LoggerFactory.getLogger(RecommendationService.class);
+    private static final Comparator<Map.Entry<ItadShop, ItadDeal>> CHEAPEST_FIRST_THAN_STEAM =
+            Map.Entry.<ItadShop, ItadDeal>comparingByValue(CHEAPEST_FIRST).thenComparing(e -> e.getKey().id() != 61);
 
     private final GameInfoService gameInfoService;
 
@@ -76,7 +75,8 @@ public class RecommendationService {
     private Score checkPricing(GameInfo gameInfo) {
         List<String> reasons = new ArrayList<>();
         // Preferred stores, others not considered: Steam (61), GOG (35), Epic (16)
-        Optional<Map.Entry<ItadShop, ItadDeal>> shopsPerPriceCared = gameInfo.pricesPerShop().priceAndDealPerShop().entrySet().stream().filter(entry -> entry.getKey().id() == 61 || entry.getKey().id() == 35 || entry.getKey().id() == 16).min(Map.Entry.comparingByValue(CHEAPEST_FIRST));
+        Optional<Map.Entry<ItadShop, ItadDeal>> shopsPerPriceCared =
+                gameInfo.pricesPerShop().priceAndDealPerShop().entrySet().stream().filter(entry -> entry.getKey().id() == 61 || entry.getKey().id() == 35 || entry.getKey().id() == 16).min(CHEAPEST_FIRST_THAN_STEAM);
 
         if (shopsPerPriceCared.isPresent()) {
             Map.Entry<ItadShop, ItadDeal> entry = shopsPerPriceCared.get();
