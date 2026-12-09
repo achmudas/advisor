@@ -1,11 +1,10 @@
 package co.kurapka.ai.advisor.service;
 
-import co.kurapka.ai.advisor.dto.CurrentPricePerShop;
 import co.kurapka.ai.advisor.dto.GameInfo;
+import co.kurapka.ai.advisor.dto.PricesPerShop;
 import co.kurapka.ai.advisor.itad.client.ItadClient;
 import co.kurapka.ai.advisor.itad.dto.ItadDeal;
 import co.kurapka.ai.advisor.itad.dto.ItadGamePrices;
-import co.kurapka.ai.advisor.itad.dto.ItadPrice;
 import co.kurapka.ai.advisor.itad.dto.ItadShop;
 import co.kurapka.ai.advisor.itad.exception.ItadException;
 import co.kurapka.ai.advisor.protondb.client.ProtonDbClient;
@@ -20,11 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.text.Normalizer;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.function.BinaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -37,8 +32,8 @@ public class GameInfoService {
     private final ProtonDbClient protonDbClient;
     private final ItadClient itadClient;
 
-    private static final Comparator<ItadPrice> CHEAPEST_FIRST =
-            Comparator.comparing(ItadPrice::amount, Comparator.nullsLast(Comparator.naturalOrder()));
+    public static final Comparator<ItadDeal> CHEAPEST_FIRST =
+            Comparator.comparing(deal -> deal.price().amount(), Comparator.nullsLast(Comparator.naturalOrder()));
     private static final Pattern NON_ALNUM = Pattern.compile("[^\\p{L}\\p{N}]+");
 
     public GameInfoService(SteamClient steamClient, ProtonDbClient protonDbClient, ItadClient itadClient) {
@@ -85,7 +80,7 @@ public class GameInfoService {
                 protonDbSummary.get().trendingTier(),
                 protonDbSummary.get().confidence(),
                 gamePrices.get(0).historyLow(), // #TODO at the moment there is only a single game
-                new CurrentPricePerShop(cheapestPricePerShop(gamePrices.get(0).deals()))
+                new PricesPerShop(cheapestPricePerShop(gamePrices.get(0).deals()))
         ));
 
     }
@@ -123,13 +118,13 @@ public class GameInfoService {
     /**
      * ITAD can list several deals for the same shop (e.g. different editions), so keep the cheapest one per shop.
      */
-    private Map<ItadShop, ItadPrice> cheapestPricePerShop(List<ItadDeal> deals) {
+    private Map<ItadShop, ItadDeal> cheapestPricePerShop(List<ItadDeal> deals) {
         if (deals == null) {
             return Map.of();
         }
         return deals.stream()
                 .filter(deal -> deal.shop() != null && deal.price() != null)
-                .collect(Collectors.toMap(ItadDeal::shop, ItadDeal::price, BinaryOperator.minBy(CHEAPEST_FIRST)));
+                .collect(Collectors.toMap(ItadDeal::shop, deal -> deal, BinaryOperator.minBy(CHEAPEST_FIRST)));
     }
 
     private Optional<String> findGameName(Long gameId, SteamSearchResponse steamSearchResponse) {

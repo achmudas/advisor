@@ -77,7 +77,7 @@ class GameInformationEndToEndTest {
         assertThat(body.get("trendingTier").asString()).isEqualTo("gold");
         assertThat(body.get("protonDbConfidence").asString()).isEqualTo("strong");
         assertThat(body.at("/historicalLowPrice/all/amount").decimalValue()).isEqualByComparingTo("6.99");
-        assertThat(body.at("/currentPricePerShop/currentPricePerShop").size()).isEqualTo(1);
+        assertThat(body.at("/priceAndDealPerShop/priceAndDealPerShop").size()).isEqualTo(1);
 
         assertThat(apis.requests()).extracting(StubHttpServer.RecordedRequest::path).contains(
                 "/api/storesearch", "/saleaction/ajaxgetdeckappcompatibilityreport",

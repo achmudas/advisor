@@ -12,6 +12,6 @@ public record GameInfo(long gameId,
                        ProtonDbTier trendingTier,
                        ProtonDbConfidence protonDbConfidence,
                        ItadHistoryLow historicalLowPrice,
-                       CurrentPricePerShop currentPricePerShop
+                       PricesPerShop pricesPerShop
                        ) {
 }
